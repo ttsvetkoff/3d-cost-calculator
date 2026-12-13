@@ -71,6 +71,23 @@
   </section>
 
   <section class="card">
+    <h2>Break-even on the printer</h2>
+    <table>
+      <tbody>
+        <tr class="sub"><td>Left to pay off</td><td id="b-left"></td></tr>
+        <tr class="sub"><td>Running cost per print (no wear)</td><td id="b-cash"></td></tr>
+        <tr><td>Profit per print, labour to you</td><td id="b-p1"></td></tr>
+        <tr><td>Prints to break even</td><td id="b-n1"></td></tr>
+        <tr class="sub"><td>Print time</td><td id="b-h1"></td></tr>
+        <tr><td>Profit per print, labour paid out</td><td id="b-p2"></td></tr>
+        <tr><td>Prints to break even</td><td id="b-n2"></td></tr>
+        <tr class="sub"><td>Print time</td><td id="b-h2"></td></tr>
+      </tbody>
+    </table>
+    <p class="hint">Uses this print at this price, repeated. Wear is left out of the running cost because the printer price itself is what you're paying back. "Labour to you" counts your hands-on pay as money toward the printer; "labour paid out" doesn't.</p>
+  </section>
+
+  <section class="card">
     <details>
       <summary>Settings (saved in this browser)</summary>
       <div class="grid">
@@ -80,6 +97,7 @@
         <label>Avg power draw (W)<input id="watts" type="number" min="0" step="1" value="120"></label>
         <label>Electricity per kWh<input id="kwh" type="number" min="0" step="0.001" value="0.15"></label>
         <label>Printer price<input id="printerPrice" type="number" min="0" step="1" value="500"></label>
+        <label>Already recovered on printer<input id="paidOff" type="number" min="0" step="1" value="0"></label>
         <label>Printer life (h)<input id="lifeHours" type="number" min="1" step="100" value="4000"></label>
         <label>Parts per hour (nozzles, plate…)<input id="partsHour" type="number" min="0" step="0.01" value="0.03"></label>
         <label>Failure buffer %<input id="failPct" type="number" min="0" step="1" value="15"></label>
@@ -98,7 +116,7 @@
 
 <script>
 (() => {
-  const SETTINGS = ["cur","spoolPrice","spoolGrams","watts","kwh","printerPrice","lifeHours","partsHour","failPct","labourRate","marginPct","minPrice","roundTo"];
+  const SETTINGS = ["cur","spoolPrice","spoolGrams","watts","kwh","printerPrice","paidOff","lifeHours","partsHour","failPct","labourRate","marginPct","minPrice","roundTo"];
   const JOB = ["grams","hours","labourMin","qty"];
   const KEY = "print-cost-settings-v1";
   const $ = id => document.getElementById(id);
@@ -144,6 +162,24 @@
     $("o-margin").textContent = fmt(margin);
     $("o-each").textContent = qty > 1 ? fmt(price / qty) + " × " + qty : fmt(price);
     $("o-price").textContent = fmt(price);
+    const parts = n("hours") * n("partsHour");
+    const cashBase = filament + power + parts;
+    const cash = cashBase * (1 + n("failPct") / 100);
+    const left = Math.max(0, n("printerPrice") - n("paidOff"));
+    const hrs = h => h >= 24 ? h.toFixed(0) + " h (" + (h / 24).toFixed(1) + " days nonstop)" : h.toFixed(1) + " h";
+    const be = (profit, pId, nId, hId) => {
+      $(pId).textContent = fmt(profit);
+      if (left === 0) { $(nId).textContent = "paid off"; $(hId).textContent = "–"; return; }
+      if (profit <= 0) { $(nId).textContent = "never at this price"; $(hId).textContent = "–"; return; }
+      const count = Math.ceil(left / profit - 1e-9);
+      $(nId).textContent = count + (qty > 1 ? " plates (" + count * qty + " items)" : "");
+      $(hId).textContent = hrs(count * n("hours"));
+    };
+    $("b-left").textContent = fmt(left);
+    $("b-cash").textContent = fmt(cash);
+    be(price - cash, "b-p1", "b-n1", "b-h1");
+    be(price - cash - labour, "b-p2", "b-n2", "b-h2");
+
     $("o-note").textContent = (note + (qty > 1 ? " Grams and print time are for the whole plate." : "")).trim();
   }
 
