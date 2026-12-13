@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Print Cost Calculator</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7385;
+    --line: #e3e6ec; --accent: #2f6fed; --good: #18794e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161b; --card: #1d2027; --text: #e8eaf0; --muted: #9098a9; --line: #2c3039; --accent: #6b9bff; --good: #4cc38a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .job input { font-size: 18px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; }
+  tr.sub td { color: var(--muted); }
+  tr.total td { border-bottom: none; padding-top: 12px; font-size: 22px; font-weight: 700; color: var(--good); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  details[open] summary { margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>3D Print Cost Calculator</h1>
+  <p class="sub">filament + power + wear + failures + labour, then margin</p>
+
+  <section class="card job">
+    <h2>This print</h2>
+    <div class="grid">
+      <label>Filament used (g, incl. purge)<input id="grams" type="number" min="0" step="1" value="80"></label>
+      <label>Print time (h)<input id="hours" type="number" min="0" step="0.1" value="5"></label>
+      <label>Hands-on time (min)<input id="labourMin" type="number" min="0" step="1" value="10"></label>
+      <label>Quantity<input id="qty" type="number" min="1" step="1" value="1"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Price</h2>
+    <table>
+      <tbody>
+        <tr><td>Filament</td><td id="o-fil"></td></tr>
+        <tr><td>Electricity</td><td id="o-pow"></td></tr>
+        <tr><td>Printer wear + parts</td><td id="o-wear"></td></tr>
+        <tr><td>Failure buffer</td><td id="o-fail"></td></tr>
+        <tr><td>Labour</td><td id="o-lab"></td></tr>
+        <tr class="sub"><td>Cost</td><td id="o-cost"></td></tr>
+        <tr class="sub"><td>Margin</td><td id="o-margin"></td></tr>
+        <tr class="sub"><td>Per item</td><td id="o-each"></td></tr>
+        <tr class="total"><td>Price</td><td id="o-price"></td></tr>
+      </tbody>
+    </table>
+    <div class="hint" id="o-note"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Settings (saved in this browser)</summary>
+      <div class="grid">
+        <label>Currency symbol<input id="cur" type="text" value="€"></label>
+        <label>Spool price<input id="spoolPrice" type="number" min="0" step="0.01" value="20"></label>
+        <label>Spool weight (g)<input id="spoolGrams" type="number" min="1" step="1" value="1000"></label>
+        <label>Avg power draw (W)<input id="watts" type="number" min="0" step="1" value="120"></label>
+        <label>Electricity per kWh<input id="kwh" type="number" min="0" step="0.001" value="0.15"></label>
+        <label>Printer price<input id="printerPrice" type="number" min="0" step="1" value="500"></label>
+        <label>Printer life (h)<input id="lifeHours" type="number" min="1" step="100" value="4000"></label>
+        <label>Parts per hour (nozzles, plate…)<input id="partsHour" type="number" min="0" step="0.01" value="0.03"></label>
+        <label>Failure buffer %<input id="failPct" type="number" min="0" step="1" value="15"></label>
+        <label>Labour per hour<input id="labourRate" type="number" min="0" step="0.5" value="5"></label>
+        <label>Margin %<input id="marginPct" type="number" min="0" step="1" value="25"></label>
+        <label>Minimum price<input id="minPrice" type="number" min="0" step="0.5" value="0"></label>
+        <label>Round up to<input id="roundTo" type="number" min="0" step="0.05" value="0.10"></label>
+      </div>
+      <div class="row">
+        <button id="reset" type="button">Reset settings</button>
+      </div>
+      <p class="hint">Use a plug-in energy meter to get real average watts. Take kWh price from your bill, fees and VAT included.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+(() => {
+  const SETTINGS = ["cur","spoolPrice","spoolGrams","watts","kwh","printerPrice","lifeHours","partsHour","failPct","labourRate","marginPct","minPrice","roundTo"];
+  const JOB = ["grams","hours","labourMin","qty"];
+  const KEY = "print-cost-settings-v1";
+  const $ = id => document.getElementById(id);
+  const defaults = Object.fromEntries(SETTINGS.map(k => [k, $(k).value]));
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+      SETTINGS.forEach(k => { if (s[k] !== undefined) $(k).value = s[k]; });
+    } catch (e) {}
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(SETTINGS.map(k => [k, $(k).value])))); } catch (e) {}
+  }
+  const n = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+
+  function calc() {
+    const cur = $("cur").value || "";
+    const fmt = v => cur + v.toFixed(2);
+    const qty = Math.max(1, Math.round(n("qty")));
+
+    const filament = n("grams") * n("spoolPrice") / Math.max(1, n("spoolGrams"));
+    const power = n("hours") * n("watts") / 1000 * n("kwh");
+    const wear = n("hours") * (n("printerPrice") / Math.max(1, n("lifeHours")) + n("partsHour"));
+    const material = filament + power + wear;
+    const fail = material * n("failPct") / 100;
+    const labour = n("labourMin") / 60 * n("labourRate");
+    const cost = material + fail + labour;
+    const margin = cost * n("marginPct") / 100;
+
+    let price = cost + margin;
+    let note = "";
+    if (price < n("minPrice")) { price = n("minPrice"); note = "Raised to minimum price."; }
+    const r = n("roundTo");
+    if (r > 0) price = Math.ceil(price / r - 1e-9) * r;
+
+    $("o-fil").textContent = fmt(filament);
+    $("o-pow").textContent = fmt(power);
+    $("o-wear").textContent = fmt(wear);
+    $("o-fail").textContent = fmt(fail);
+    $("o-lab").textContent = fmt(labour);
+    $("o-cost").textContent = fmt(cost);
+    $("o-margin").textContent = fmt(margin);
+    $("o-each").textContent = qty > 1 ? fmt(price / qty) + " × " + qty : fmt(price);
+    $("o-price").textContent = fmt(price);
+    $("o-note").textContent = (note + (qty > 1 ? " Grams and print time are for the whole plate." : "")).trim();
+  }
+
+  load();
+  [...SETTINGS, ...JOB].forEach(k => $(k).addEventListener("input", () => { if (SETTINGS.includes(k)) save(); calc(); }));
+  $("reset").addEventListener("click", () => { SETTINGS.forEach(k => $(k).value = defaults[k]); save(); calc(); });
+  calc();
+})();
+</script>
+</body>
+</html>
